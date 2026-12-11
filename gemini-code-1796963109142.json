@@ -1,0 +1,13 @@
+{
+  "device_status": {
+    "my_phone": {
+      "lat": 22.6273,
+      "lng": 120.3578,
+      "accuracy": 18,
+      "battery": 76,
+      "mode": "manual",
+      "note": "停好車 / 放在客廳",
+      "updated_at": 1796962620000
+    }
+  }
+}

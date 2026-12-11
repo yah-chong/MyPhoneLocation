@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>我的手機定位小工具</title>
+  <!-- Leaflet 地圖樣式 -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --primary: #22c55e;
+      --primary-text: #052e16;
+      --accent: #38bdf8;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      font-size: 18px;
+      line-height: 1.4;
+    }
+
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    h1 {
+      margin: 0 0 8px 0;
+      font-size: 22px;
+      font-weight: 800;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .badge {
+      font-size: 14px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #334155;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    /* 單行不換行按鈕群 */
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    button, .btn-link {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 54px;
+      padding: 12px 10px;
+      border: none;
+      border-radius: 12px;
+      font-size: 19px;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-text);
+    }
+
+    .btn-primary:active {
+      opacity: 0.85;
+    }
+
+    .btn-secondary {
+      background: #334155;
+      color: #ffffff;
+      border: 1px solid #475569;
+    }
+
+    .btn-accent {
+      background: var(--accent);
+      color: #082f49;
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      color: #ffffff;
+      min-height: 44px;
+      font-size: 16px;
+    }
+
+    input[type="text"], input[type="email"], input[type="password"] {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 18px;
+      margin-bottom: 10px;
+    }
+
+    .status-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 10px;
+      font-size: 17px;
+      color: var(--muted);
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .info-item {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .info-label {
+      font-size: 14px;
+      color: #94a3b8;
+    }
+
+    .info-val {
+      font-size: 20px;
+      font-weight: 800;
+      color: #ffffff;
+      margin-top: 2px;
+    }
+
+    .highlight-warn {
+      color: var(--warn);
+    }
+
+    .highlight-ok {
+      color: var(--primary);
+    }
+
+    #map {
+      width: 100%;
+      height: 320px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      margin-bottom: 10px;
+      z-index: 1;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 17px;
+    }
+
+    input[type="checkbox"] {
+      width: 24px;
+      height: 24px;
+      accent-color: var(--primary);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 登入區塊（確保只有本人可讀寫位置） -->
+    <div id="authCard" class="card">
+      <h1>手機定位系統 <span class="badge">安全驗證</span></h1>
+      <input type="email" id="emailInput" placeholder="輸入 Firebase 登入 Email" autocomplete="username" />
+      <input type="password" id="passwordInput" placeholder="輸入密碼" autocomplete="current-password" />
+      <button id="loginBtn" class="btn-primary">登入並啟動定位</button>
+      <div id="authStatus" class="status-box">請先登入你的個人帳號以存取雲端位置。</div>
+    </div>
+
+    <!-- 主功能區塊（登入後顯示） -->
+    <div id="mainApp" class="hidden">
+      <!-- 1. 手機回報區塊 -->
+      <div class="card">
+        <h1>
+          <span>📍 回報這支手機</span>
+          <button id="logoutBtn" class="btn-danger" style="width: auto; padding: 0 12px;">登出</button>
+        </h1>
+        <input type="text" id="noteInput" placeholder="選填備註（例如：停在B1、放客廳）" />
+        <button id="reportBtn" class="btn-primary">立即記下目前位置</button>
+
+        <div class="toggle-row">
+          <label for="autoReportToggle">螢幕亮著時每 3 分鐘自動更新</label>
+          <input type="checkbox" id="autoReportToggle" />
+        </div>
+        <div id="reportStatus" class="status-box">尚未執行回報</div>
+      </div>
+
+      <!-- 2. 查看與地圖區塊 -->
+      <div class="card" style="margin-top: 12px;">
+        <h1>
+          <span>🗺️ 最新回報位置</span>
+          <span id="modeBadge" class="badge">等待資料</span>
+        </h1>
+
+        <div class="info-grid">
+          <div class="info-item">
+            <div class="info-label">更新時間</div>
+            <div id="timeAgoVal" class="info-val">--</div>
+          </div>
+          <div class="info-item">
+            <div class="info-label">誤差範圍</div>
+            <div id="accuracyVal" class="info-val">--</div>
+          </div>
+          <div class="info-item">
+            <div class="info-label">手機電量</div>
+            <div id="batteryVal" class="info-val">--</div>
+          </div>
+          <div class="info-item">
+            <div class="info-label">備註位置</div>
+            <div id="noteVal" class="info-val" style="font-size: 17px;">--</div>
+          </div>
+        </div>
+
+        <div id="map"></div>
+
+        <div class="btn-row">
+          <button id="centerMapBtn" class="btn-secondary">回到標記中心</button>
+          <a id="gmapNavBtn" class="btn-link btn-accent" href="#" target="_blank" rel="noopener">開啟導航</a>
+        </div>
+        <div id="exactTimeText" class="status-box">完整時間：--</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet 地圖腳本 -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Firebase SDK (Modular v10) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // ==========================================
+    // 1. 請將下方換成你自己的 Firebase 專案設定
+    // ==========================================
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    // DOM 參照
+    const authCard = document.getElementById("authCard");
+    const mainApp = document.getElementById("mainApp");
+    const emailInput = document.getElementById("emailInput");
+    const passwordInput = document.getElementById("passwordInput");
+    const loginBtn = document.getElementById("loginBtn");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const authStatus = document.getElementById("authStatus");
+
+    const noteInput = document.getElementById("noteInput");
+    const reportBtn = document.getElementById("reportBtn");
+    const autoReportToggle = document.getElementById("autoReportToggle");
+    const reportStatus = document.getElementById("reportStatus");
+
+    const modeBadge = document.getElementById("modeBadge");
+    const timeAgoVal = document.getElementById("timeAgoVal");
+    const accuracyVal = document.getElementById("accuracyVal");
+    const batteryVal = document.getElementById("batteryVal");
+    const noteVal = document.getElementById("noteVal");
+    const exactTimeText = document.getElementById("exactTimeText");
+    const centerMapBtn = document.getElementById("centerMapBtn");
+    const gmapNavBtn = document.getElementById("gmapNavBtn");
+
+    // 地圖與狀態變數
+    let map = null;
+    let marker = null;
+    let accuracyCircle = null;
+    let latestCoords = null;
+    let latestTimestamp = null;
+    let autoTimer = null;
+    let clockTimer = null;
+    let unsubscribeDb = null;
+
+    // 初始化 Leaflet 地圖
+    function initMap() {
+      if (map) return;
+      map = L.map("map").setView([23.6978, 120.9605], 7);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(map);
+    }
+
+    // 登入處理
+    loginBtn.addEventListener("click", async () => {
+      const email = emailInput.value.trim();
+      const password = passwordInput.value;
+      if (!email || !password) {
+        authStatus.textContent = "請輸入 Email 與密碼。";
+        return;
+      }
+      authStatus.textContent = "驗證中...";
+      try {
+        await signInWithEmailAndPassword(auth, email, password);
+      } catch (err) {
+        authStatus.textContent = "登入失敗：" + err.message;
+      }
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      if (autoTimer) clearInterval(autoTimer);
+      if (clockTimer) clearInterval(clockTimer);
+      if (unsubscribeDb) unsubscribeDb();
+      await signOut(auth);
+    });
+
+    // 監聽登入狀態
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        authCard.classList.add("hidden");
+        mainApp.classList.remove("hidden");
+        initMap();
+        setTimeout(() => map.invalidateSize(), 200);
+        listenDeviceLocation(user.uid);
+        startRelativeClock();
+      } else {
+        authCard.classList.remove("hidden");
+        mainApp.classList.add("hidden");
+        authStatus.textContent = "請先登入你的個人帳號以存取雲端位置。";
+      }
+    });
+
+    // 取得電量（部分瀏覽器如 Safari 不支援 Battery API，會安全回傳 null）
+    async function getBatteryLevel() {
+      try {
+        if ("getBattery" in navigator) {
+          const battery = await navigator.getBattery();
+          return Math.round(battery.level * 100);
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    // 上報目前 GPS 位置到 Firebase
+    async function reportLocation(mode = "manual") {
+      const user = auth.currentUser;
+      if (!user) return;
+
+      if (!("geolocation" in navigator)) {
+        reportStatus.textContent = "此瀏覽器不支援 GPS 定位。";
+        return;
+      }
+
+      reportBtn.disabled = true;
+      reportBtn.textContent = "正在抓取精準座標...";
+      reportStatus.textContent = "定位中，請保持畫面開啟...";
+
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          const battery = await getBatteryLevel();
+          const now = Date.now();
+          const note = noteInput.value.trim();
+
+          const payload = {
+            lat: Number(latitude.toFixed(6)),
+            lng: Number(longitude.toFixed(6)),
+            accuracy: Math.round(accuracy),
+            battery: battery,
+            mode: mode,
+            note: note || "無備註",
+            updated_at: now
+          };
+
+          try {
+            // 寫入專屬 UID 路徑下，確保資料隔離
+            const statusRef = ref(db, `users/${user.uid}/my_phone`);
+            await set(statusRef, payload);
+            reportStatus.textContent = `✅ 已成功寫入雲端（${formatTime(now)}，誤差 ±${payload.accuracy}m）`;
+          } catch (err) {
+            reportStatus.textContent = "❌ 寫入雲端失敗：" + err.message;
+          } finally {
+            reportBtn.disabled = false;
+            reportBtn.textContent = "立即記下目前位置";
+          }
+        },
+        (err) => {
+          reportBtn.disabled = false;
+          reportBtn.textContent = "立即記下目前位置";
+          reportStatus.textContent = `⚠️ 定位失敗（代碼 ${err.code}）：${err.message}`;
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 12000,
+          maximumAge: 0
+        }
+      );
+    }
+
+    reportBtn.addEventListener("click", () => reportLocation("manual"));
+
+    // 螢幕亮著時定時更新（每 3 分鐘）
+    autoReportToggle.addEventListener("change", (e) => {
+      if (e.target.checked) {
+        reportLocation("auto");
+        autoTimer = setInterval(() => reportLocation("auto"), 3 * 60 * 1000);
+        reportStatus.textContent = "已開啟定時更新（每 3 分鐘一次，需保持網頁開啟）";
+      } else {
+        if (autoTimer) clearInterval(autoTimer);
+        reportStatus.textContent = "已關閉定時更新";
+      }
+    });
+
+    // 即時監聽雲端最新位置
+    function listenDeviceLocation(uid) {
+      const statusRef = ref(db, `users/${uid}/my_phone`);
+      unsubscribeDb = onValue(statusRef, (snapshot) => {
+        const data = snapshot.val();
+        if (!data) {
+          modeBadge.textContent = "尚無紀錄";
+          return;
+        }
+
+        latestCoords = [data.lat, data.lng];
+        latestTimestamp = data.updated_at;
+
+        // 更新文字資訊
+        modeBadge.textContent = data.mode === "manual" ? "手動標記" : "定時更新";
+        accuracyVal.textContent = `±${data.accuracy} 公尺`;
+        accuracyVal.className = "info-val " + (data.accuracy <= 30 ? "highlight-ok" : "highlight-warn");
+        batteryVal.textContent = data.battery !== null && data.battery !== undefined ? `${data.battery}%` : "未提供";
+        noteVal.textContent = data.note || "無備註";
+        exactTimeText.textContent = `完整時間：${formatTime(data.updated_at)}（${data.lat}, ${data.lng}）`;
+
+        // 更新 Google 地圖外部導航連結
+        gmapNavBtn.href = `https://www.google.com/maps/search/?api=1&query=${data.lat},${data.lng}`;
+
+        updateTimeAgoDisplay();
+        updateMapMarker(data.lat, data.lng, data.accuracy);
+      });
+    }
+
+    // 更新地圖圖釘與誤差圓圈
+    function updateMapMarker(lat, lng, accuracy) {
+      if (!map) return;
+      const latLng = [lat, lng];
+
+      if (!marker) {
+        marker = L.marker(latLng).addTo(map);
+      } else {
+        marker.setLatLng(latLng);
+      }
+
+      if (!accuracyCircle) {
+        accuracyCircle = L.circle(latLng, {
+          radius: accuracy,
+          color: "#38bdf8",
+          fillColor: "#38bdf8",
+          fillOpacity: 0.2,
+          weight: 2
+        }).addTo(map);
+      } else {
+        accuracyCircle.setLatLng(latLng);
+        accuracyCircle.setRadius(accuracy);
+      }
+
+      map.setView(latLng, 17);
+    }
+
+    centerMapBtn.addEventListener("click", () => {
+      if (map && latestCoords) {
+        map.setView(latestCoords, 17);
+      }
+    });
+
+    // 格式化時間與相對時間計算
+    function formatTime(ts) {
+      const d = new Date(ts);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function updateTimeAgoDisplay() {
+      if (!latestTimestamp) return;
+      const diffSec = Math.max(0, Math.floor((Date.now() - latestTimestamp) / 1000));
+      let text = "";
+      if (diffSec < 60) {
+        text = `${diffSec} 秒前`;
+      } else if (diffSec < 3600) {
+        text = `${Math.floor(diffSec / 60)} 分鐘前`;
+      } else if (diffSec < 86400) {
+        text = `${Math.floor(diffSec / 3600)} 小時前`;
+      } else {
+        text = `${Math.floor(diffSec / 86400)} 天前`;
+      }
+      timeAgoVal.textContent = text;
+      timeAgoVal.className = "info-val " + (diffSec <= 600 ? "highlight-ok" : "highlight-warn");
+    }
+
+    function startRelativeClock() {
+      if (clockTimer) clearInterval(clockTimer);
+      clockTimer = setInterval(updateTimeAgoDisplay, 5000);
+    }
+  </script>
+</body>
+</html>
